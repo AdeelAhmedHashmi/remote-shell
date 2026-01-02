@@ -1,7 +1,13 @@
 import WebSocket from "ws";
+import readline from "node:readline/promises";
 
-// const ws = new WebSocket("ws://192.168.1.20:8080");
-const ws = new WebSocket("ws://192.168.1.14:8080");
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+});
+
+const url = await rl.question("enter your remote server url: ");
+const ws = new WebSocket(url);
 
 process.stdin.setRawMode(true);
 process.stdin.resume();
@@ -18,7 +24,7 @@ process.stdout.on("resize", () => {
       type: "resize",
       cols: process.stdout.columns,
       rows: process.stdout.rows,
-    })
+    }),
   );
 });
 

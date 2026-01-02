@@ -1,8 +1,9 @@
 import { WebSocketServer, WebSocket } from "ws";
 import pty from "node-pty";
 
-const wss = new WebSocketServer({ port: 8080 });
+const wss = new WebSocketServer({ port: Number(process.env.PORT) || 8080 });
 
+console.log(`server is listening on port ${wss.options.port}`);
 wss.on("connection", (ws: WebSocket) => {
   const shell = process.platform === "win32" ? "powershell.exe" : "bash";
 
