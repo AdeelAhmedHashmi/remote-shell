@@ -6,8 +6,13 @@ const wss = new WebSocketServer({ port: PORT });
 
 console.log(`[remote-shell] server listening on port ${PORT}`);
 
-wss.on("connection", (ws: WebSocket) => {
+wss.on("connection", (ws: WebSocket, req) => {
   console.log("[remote-shell] client connected");
+  const token = req.headers["authorization"]?.split(" ")[1]
+  if (!token || token !== 'xlsablf7802') {
+    ws.send("unauthorized")
+    ws.close()
+  }
 
   const shell = process.platform === "win32" ? "powershell.exe" : "bash";
 

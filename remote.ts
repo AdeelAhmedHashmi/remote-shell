@@ -1,16 +1,23 @@
 import WebSocket from "ws";
 import readline from "node:readline/promises";
+import process from "node:process";
 
 async function main() {
-  let url = process.argv[2];
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
+  // Prompt server URL
+  let url = process.argv[2];
   if (!url) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     url = await rl.question("Enter your remote server URL (e.g. ws://host:8080): ");
-    rl.close();
-    await new Promise((r) => setTimeout(r, 50));
   }
 
+  // Prompt password (hidden)
+  const password = await rl.question("Enter server password: ");
+
+  rl.close(); // close AFTER all prompts
+  await new Promise((r) => setTimeout(r, 50)); // small delay
+
+  // Enable raw input for real-time shell input
   process.stdin.setRawMode(true);
   process.stdin.resume();
   process.stdin.setEncoding("utf8");
@@ -24,7 +31,10 @@ async function main() {
   let missedPong = false;
 
   function clearHeartbeat() {
-    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
   }
 
   function startHeartbeat(socket: WebSocket) {
@@ -43,17 +53,23 @@ async function main() {
 
   function sendResize() {
     if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({
-        type: "resize",
-        cols: process.stdout.columns,
-        rows: process.stdout.rows,
-      }));
+      ws.send(
+        JSON.stringify({
+          type: "resize",
+          cols: process.stdout.columns,
+          rows: process.stdout.rows,
+        })
+      );
     }
   }
 
   function connect() {
     process.stdout.write(`[remote-shell] connecting to ${url}…\r\n`);
-    ws = new WebSocket(url);
+    ws = new WebSocket(url, {
+      headers: {
+        authorization: "bearer " + password,
+      },
+    });
 
     ws.on("open", () => {
       process.stdout.write("[remote-shell] connected\r\n");
@@ -61,9 +77,15 @@ async function main() {
       startHeartbeat(ws);
     });
 
-    ws.on("pong", () => { missedPong = false; });
+    ws.on("pong", () => {
+      missedPong = false;
+    });
 
     ws.on("message", (data) => {
+      if (data.toString() === "unauthorized") {
+        process.stdout.write("unauthorized request!")
+        process.exit(0)
+      }
       process.stdout.write(data.toString());
     });
 
@@ -74,7 +96,10 @@ async function main() {
         process.exit(0);
       }
       const why = reason?.toString() || `code ${code}`;
-      process.stdout.write(`\r\n[remote-shell] lost connection (${why}) — retrying in ${RECONNECT_DELAY_MS / 1000}s…\r\n`);
+      process.stdout.write(
+        `\r\n[remote-shell] lost connection (${why}) — retrying in ${RECONNECT_DELAY_MS / 1000
+        }s…\r\n`
+      );
       reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
     });
 
@@ -86,6 +111,7 @@ async function main() {
 
   process.stdin.on("data", (key: string) => {
     if (key === "\u0004") {
+      // Ctrl+D
       intentionalClose = true;
       clearHeartbeat();
       if (reconnectTimer) clearTimeout(reconnectTimer);
