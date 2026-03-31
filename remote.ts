@@ -2,25 +2,19 @@ import WebSocket from "ws";
 import readline from "node:readline/promises";
 
 async function main() {
-  // ── 1. Get server URL ───────────────────────────────────────────────────────
-  // Prefer CLI arg to avoid readline/stdin interference entirely.
-  // Usage:  remote-shell.exe ws://shell.suffah.buzz
   let url = process.argv[2];
 
   if (!url) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     url = await rl.question("Enter your remote server URL (e.g. ws://host:8080): ");
     rl.close();
-    // Give readline one tick to finish internal cleanup before we seize stdin.
     await new Promise((r) => setTimeout(r, 50));
   }
 
-  // ── 2. Raw mode AFTER readline is fully gone ────────────────────────────────
   process.stdin.setRawMode(true);
   process.stdin.resume();
   process.stdin.setEncoding("utf8");
 
-  // ── 3. Connection state ─────────────────────────────────────────────────────
   let ws: WebSocket;
   let heartbeatTimer: NodeJS.Timeout | null = null;
   let reconnectTimer: NodeJS.Timeout | null = null;
@@ -57,7 +51,6 @@ async function main() {
     }
   }
 
-  // ── 4. Connect / reconnect ──────────────────────────────────────────────────
   function connect() {
     process.stdout.write(`[remote-shell] connecting to ${url}…\r\n`);
     ws = new WebSocket(url);
@@ -91,9 +84,8 @@ async function main() {
     });
   }
 
-  // ── 5. stdin → WebSocket ────────────────────────────────────────────────────
   process.stdin.on("data", (key: string) => {
-    if (key === "\u0003") {
+    if (key === "\u0004") {
       intentionalClose = true;
       clearHeartbeat();
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -103,10 +95,8 @@ async function main() {
     if (ws?.readyState === WebSocket.OPEN) ws.send(key);
   });
 
-  // ── 6. Terminal resize → WebSocket ─────────────────────────────────────────
   process.stdout.on("resize", sendResize);
 
-  // ── 7. Go ───────────────────────────────────────────────────────────────────
   connect();
 }
 

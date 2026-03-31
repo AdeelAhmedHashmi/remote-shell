@@ -9,7 +9,6 @@ console.log(`[remote-shell] server listening on port ${PORT}`);
 wss.on("connection", (ws: WebSocket) => {
   console.log("[remote-shell] client connected");
 
-  // ── Spawn a dedicated pty per client ───────────────────────────────────────
   const shell = process.platform === "win32" ? "powershell.exe" : "bash";
 
   const ptyProcess = pty.spawn(shell, [], {
@@ -20,18 +19,13 @@ wss.on("connection", (ws: WebSocket) => {
     env: process.env as Record<string, string>,
   });
 
-  // ── pty output → WebSocket ─────────────────────────────────────────────────
   const dataSub = ptyProcess.onData((data: string) => {
-    // Only send if the socket is still open
     if (ws.readyState === WebSocket.OPEN) {
       ws.send(data);
     }
   });
 
-  // ── WebSocket messages → pty input ────────────────────────────────────────
   ws.on("message", (raw: Buffer | string) => {
-    // node-pty.write() strictly requires a *string*.
-    // When ws receives binary frames it gives us a Buffer; always coerce.
     const msg = typeof raw === "string" ? raw : raw.toString("utf8");
 
     try {
@@ -42,26 +36,21 @@ wss.on("connection", (ws: WebSocket) => {
           Math.max(1, Math.floor(parsed.rows))
         );
       }
-      // Ignore any other structured messages (e.g. future control frames)
     } catch {
-      // Not JSON → treat as raw terminal input
       ptyProcess.write(msg);
     }
   });
 
-  // ── Heartbeat: respond to pings so the client knows we're alive ───────────
   ws.on("ping", () => {
     if (ws.readyState === WebSocket.OPEN) ws.pong();
   });
 
-  // ── Cleanup on disconnect ─────────────────────────────────────────────────
   ws.on("close", () => {
     console.log("[remote-shell] client disconnected");
     dataSub.dispose();
     try {
       ptyProcess.kill();
     } catch {
-      // already dead — ignore
     }
   });
 
@@ -71,12 +60,10 @@ wss.on("connection", (ws: WebSocket) => {
     try {
       ptyProcess.kill();
     } catch {
-      // already dead — ignore
     }
   });
 });
 
-// ── Graceful server shutdown ───────────────────────────────────────────────
 process.on("SIGINT", () => {
   console.log("\n[remote-shell] shutting down…");
   wss.close(() => process.exit(0));
