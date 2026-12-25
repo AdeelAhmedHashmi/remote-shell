@@ -2,6 +2,12 @@ import { WebSocketServer, WebSocket } from "ws";
 import pty from "node-pty";
 
 const PORT = Number(process.env.PORT) || 8080;
+const PASSWORD = process.env.REMOTE_SHELL_PASSWORD;
+
+if (!PASSWORD) {
+  throw new Error("REMOTE_SHELL_PASSWORD must be set before starting the server");
+}
+
 const wss = new WebSocketServer({ port: PORT });
 
 console.log(`[remote-shell] server listening on port ${PORT}`);
@@ -9,9 +15,10 @@ console.log(`[remote-shell] server listening on port ${PORT}`);
 wss.on("connection", (ws: WebSocket, req) => {
   console.log("[remote-shell] client connected");
   const token = req.headers["authorization"]?.split(" ")[1]
-  if (!token || token !== 'xlsablf7802') {
+  if (!token || token !== PASSWORD) {
     ws.send("unauthorized")
     ws.close()
+    return;
   }
 
   const shell = process.platform === "win32" ? "powershell.exe" : "bash";
@@ -21,7 +28,12 @@ wss.on("connection", (ws: WebSocket, req) => {
     cols: process.stdout.columns || 120,
     rows: process.stdout.rows || 40,
     cwd: process.env.HOME ?? process.cwd(),
-    env: process.env as Record<string, string>,
+    env: Object.fromEntries(
+      Object.entries(process.env).filter(
+        (entry): entry is [string, string] =>
+          entry[0] !== "REMOTE_SHELL_PASSWORD" && entry[1] !== undefined
+      )
+    ),
   });
 
   const dataSub = ptyProcess.onData((data: string) => {
